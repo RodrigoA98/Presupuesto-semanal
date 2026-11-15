@@ -65,6 +65,9 @@ li:first-child{border-top:0}
 li .d{flex:1;min-width:0}li .d span{display:block;color:var(--m);font-size:12px}
 li .m{font-weight:600}
 li button{border:0;background:transparent;color:var(--m);padding:6px}
+li.ed{display:block;animation:in .2s ease-out}
+.eg{display:flex;flex-direction:column;gap:8px}
+.eb{display:flex;gap:8px}.eb .pb,.eb .gh{flex:1;min-height:40px}
 .empty{color:var(--m);margin:6px 0 0}
 summary{cursor:pointer;font-weight:600}
 .sum{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
@@ -124,7 +127,7 @@ var LC=["#3B4EF0","#1F9D6E","#7C3AED","#E2553D","#0E8FA3","#D6336C","#DB6B00","#
     DC=["#7C8BFF","#4FC39C","#B08CFF","#FF8A72","#4CD6E6","#F472B6","#FFB454","#E5E7EB"];
 var S={base:76400,inicio:"2026-11-09",gastos:[],theme:null,color:0,sel:null,confirmar:false};
 try{var raw=localStorage.getItem(KEY);if(raw){var o=JSON.parse(raw);if(o&&o.base!=null)S=Object.assign(S,o)}}catch(e){}
-S.confirmar=false;S.sel=null;
+S.confirmar=false;S.sel=null;S.editId=null;
 function save(){try{localStorage.setItem(KEY,JSON.stringify({base:S.base,inicio:S.inicio,gastos:S.gastos,theme:S.theme,color:S.color}))}catch(e){}}
 function $(i){return document.getElementById(i)}
 function pd(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2])}
@@ -176,14 +179,29 @@ function render(){
   var nb=rs.querySelector(".bar i");requestAnimationFrame(function(){requestAnimationFrame(function(){nb.style.width=pct+"%"})});
   var lst=S.gastos.filter(function(g){return weekOf(g.fecha)===S.sel}).sort(function(a,b){return a.fecha<b.fecha?1:-1});
   $("ltit").textContent="Gastos de la semana "+(S.sel+1);
-  $("lista").innerHTML=lst.length?lst.map(function(g){return '<li><div class="d">'+esc(g.nota||"Sin detalle")+'<span>'+fd(pd(g.fecha))+'</span></div><div class="m">'+$$(g.monto)+'</div><button data-del="'+g.id+'" aria-label="Borrar gasto">Borrar</button></li>'}).join(""):'<p class="empty">Todavía no cargaste gastos en esta semana.</p>';
+  $("lista").innerHTML=lst.length?lst.map(function(g){
+    if(g.id===S.editId)return '<li class="ed"><div class="eg"><div class="row"><label>Monto ($)<input id="em" type="text" inputmode="decimal" autocomplete="off" value="'+fmtInput(String(g.monto).replace(".",","))+'"></label><label>Fecha<input id="ef" type="date" value="'+g.fecha+'"></label></div><label>Detalle<input id="en" type="text" maxlength="60" value="'+esc(g.nota||"")+'"></label><p class="warn" id="ee" hidden></p><div class="eb"><button class="pb" data-save="'+g.id+'">Guardar</button><button class="gh" data-cancel="1">Cancelar</button></div></div></li>';
+    return '<li><div class="d">'+esc(g.nota||"Sin detalle")+'<span>'+fd(pd(g.fecha))+'</span></div><div class="m">'+$$(g.monto)+'</div><button data-edit="'+g.id+'" aria-label="Editar gasto">Editar</button><button data-del="'+g.id+'" aria-label="Borrar gasto">Borrar</button></li>'}).join(""):'<p class="empty">Todavía no cargaste gastos en esta semana.</p>';
   var fuera=S.gastos.filter(function(g){return weekOf(g.fecha)<0}).length;
   $("tabla").innerHTML='<tr><th>Semana</th><th>Disponible</th><th>Gastado</th><th>Resto</th></tr>'+r.map(function(x){return '<tr><td>'+(x.i+1)+'</td><td>'+$$(x.disp)+'</td><td>'+$$(x.gastado)+'</td><td style="color:'+(x.rest<0?'var(--bad)':'var(--ok)')+'">'+$$(x.rest)+'</td></tr>'}).join("")+(fuera?'<tr><td colspan="4" style="color:var(--bad)">'+fuera+' gasto(s) fuera del período no se cuentan.</td></tr>':'');
   $("cfgmsg").textContent=pd(S.inicio).getDay()===1?"El período arranca un lunes: el saldo se actualiza cada lunes.":"Ojo: esa fecha no es lunes. Las semanas se cuentan desde ese día.";
   $("nuevo").textContent=S.confirmar?"Confirmar: borra todos los gastos":"Empezar nuevo mes";
 }
-$("semanas").addEventListener("click",function(e){var b=e.target.closest("[data-w]");if(b){S.sel=+b.dataset.w;render();anim($("resumen"));anim($("lista"))}});
-$("lista").addEventListener("click",function(e){var b=e.target.closest("[data-del]");if(!b)return;S.gastos=S.gastos.filter(function(g){return String(g.id)!==b.dataset.del});save();render()});
+$("semanas").addEventListener("click",function(e){var b=e.target.closest("[data-w]");if(b){S.sel=+b.dataset.w;S.editId=null;render();anim($("resumen"));anim($("lista"))}});
+$("lista").addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  if(b.dataset.del){S.gastos=S.gastos.filter(function(g){return String(g.id)!==b.dataset.del});if(S.editId===b.dataset.del)S.editId=null;save();render();return}
+  if(b.dataset.edit){S.editId=b.dataset.edit;render();var m=$("em");if(m)m.focus();return}
+  if(b.dataset.cancel){S.editId=null;render();return}
+  if(b.dataset.save){
+    var m=parseMonto($("em").value),f=$("ef").value,er=$("ee");er.hidden=true;
+    if(!(m>0)){er.textContent="Ingresá un monto mayor a cero.";er.hidden=false;return}
+    if(!f||weekOf(f)<0){er.textContent="La fecha tiene que estar dentro del período ("+fd(pd(S.inicio))+" al "+fd(addD(pd(S.inicio),W*7-1))+").";er.hidden=false;return}
+    var nota=$("en").value.trim();
+    S.gastos.forEach(function(g){if(String(g.id)===b.dataset.save){g.monto=m;g.fecha=f;g.nota=nota}});
+    S.editId=null;S.sel=weekOf(f);save();render()}
+});
+$("lista").addEventListener("input",function(e){if(e.target.id==="em")e.target.value=fmtInput(e.target.value)});
 $("monto").addEventListener("input",function(){this.value=fmtInput(this.value)});
 $("base").addEventListener("input",function(){this.value=fmtInput(this.value);S.base=parseMonto(this.value);save();render()});
 $("inicio").addEventListener("change",function(){if(this.value){S.inicio=this.value;S.sel=null;save();render()}});
